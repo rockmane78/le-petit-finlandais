@@ -223,6 +223,8 @@ Le Deployment transmet le nouveau nombre de réplicas à son ReplicaSet, qui cr�
 │   ├── smoke-test.sh          # tests HTTP + CRUD + rapport
 │   ├── donnees-exemple.sh     # ajoute les conseils d'exemple par l'API
 │   └── donnees-exemple.jsonl  # 24 conseils d'exemple (un JSON par ligne)
+├── RAPPORT.md          # rapport du projet (objectif, architecture, choix, Kubernetes, preuves)
+├── captures/           # captures d'écran utilisées dans le rapport
 ├── TRAVAIL_A_RENDRE.md # sujet et exigences du projet
 ├── FICHE_REVISION_K8S.md
 └── README.md           # ce fichier
