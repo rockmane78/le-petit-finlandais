@@ -3,11 +3,11 @@ apiVersion: v1
 kind: Secret
 metadata:
   name: database-secret
-  namespace: microservice
+  namespace: petit-finlandais
 type: Opaque
 stringData:
-  POSTGRES_DB: appdb
-  POSTGRES_USER: appuser
+  POSTGRES_DB: finlandais
+  POSTGRES_USER: finlandais
   POSTGRES_PASSWORD: change-me # mot de passe de demonstration, a changer
 ---
 # Volume persistant : les donnees survivent a la suppression du pod
@@ -15,7 +15,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: database-pvc
-  namespace: microservice
+  namespace: petit-finlandais
 spec:
   accessModes:
     - ReadWriteOnce
@@ -27,7 +27,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: database
-  namespace: microservice
+  namespace: petit-finlandais
 spec:
   replicas: 1
   strategy:
@@ -56,6 +56,7 @@ spec:
               command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
             initialDelaySeconds: 5
             periodSeconds: 5
+            timeoutSeconds: 3 # 1 s par defaut : trop court si la VM ralentit
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data
@@ -69,7 +70,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: database-service
-  namespace: microservice
+  namespace: petit-finlandais
 spec:
   type: ClusterIP
   selector:

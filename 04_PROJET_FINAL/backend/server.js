@@ -1,6 +1,30 @@
+// Le Petit Finlandais - API des conseils pour les etudiants en echange en Finlande.
+// Node.js sans framework : module http + client PostgreSQL "pg".
+//
+// Nginx (frontend) relaie /api/... vers ce service en retirant le prefixe /api :
+//   GET    /health            sonde de sante (readinessProbe)
+//   GET    /                  infos du service (nom, pod, nombre de conseils)
+//   GET    /categories        liste des categories autorisees
+//   GET    /villes            villes presentes en base (pour le filtre)
+//   GET    /conseils          liste, filtres optionnels ?categorie=...&ville=...
+//   GET    /conseils/:id      un conseil
+//   POST   /conseils          creer
+//   PUT    /conseils/:id      modifier
+//   DELETE /conseils/:id      supprimer
+
 const http = require('http');
 const os = require('os');
 const { Pool } = require('pg');
+
+const POD = os.hostname();
+
+const CATEGORIES = [
+  { id: 'logement', label: 'Logement' },
+  { id: 'transport', label: 'Transport' },
+  { id: 'bons_plans', label: 'Bons plans' },
+  { id: 'vocabulaire', label: 'Vocabulaire de survie' },
+];
+const CATEGORY_IDS = CATEGORIES.map((c) => c.id);
 
 // Connexion a PostgreSQL : parametres fournis par Kubernetes (Secret + variables d'env)
 const pool = new Pool({
@@ -18,10 +42,17 @@ pool.on('error', (err) => console.log(`Connexion a la base perdue : ${err.messag
 async function initDb() {
   for (;;) {
     try {
-      await pool.query(`CREATE TABLE IF NOT EXISTS visits (
-        id SERIAL PRIMARY KEY,
-        pod TEXT NOT NULL,
-        visited_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      await pool.query(`CREATE TABLE IF NOT EXISTS conseils (
+        id         SERIAL PRIMARY KEY,
+        titre      VARCHAR(120)  NOT NULL,
+        categorie  VARCHAR(20)   NOT NULL
+                   CHECK (categorie IN ('logement', 'transport', 'bons_plans', 'vocabulaire')),
+        ville      VARCHAR(60)   NOT NULL,
+        prix       NUMERIC(10,2) CHECK (prix >= 0),
+        contenu    TEXT          NOT NULL,
+        auteur     VARCHAR(60),
+        created_at TIMESTAMPTZ   NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ   NOT NULL DEFAULT now()
       )`);
       console.log('Base de donnees prete');
       return;
@@ -33,37 +64,167 @@ async function initDb() {
 }
 
 function send(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(body));
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'X-Pod': POD, // montre quel pod a repondu (utile pour la mise a l'echelle)
+  });
+  res.end(body === undefined ? '' : JSON.stringify(body));
 }
 
-const server = http.createServer(async (req, res) => {
+// Lit le corps JSON de la requete (16 Ko maximum)
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk) => {
+      data += chunk;
+      if (data.length > 16 * 1024) {
+        reject(Object.assign(new Error('Corps de requete trop volumineux'), { status: 413 }));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(data ? JSON.parse(data) : {});
+      } catch {
+        reject(Object.assign(new Error('JSON invalide'), { status: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+// Valide et normalise un conseil ; renvoie { value } ou { errors }
+function validate(input) {
+  const errors = [];
+  const text = (v) => (typeof v === 'string' ? v.trim() : '');
+
+  const titre = text(input.titre);
+  const categorie = text(input.categorie);
+  const ville = text(input.ville);
+  const contenu = text(input.contenu);
+  const auteur = text(input.auteur) || null;
+
+  if (!titre || titre.length > 120) errors.push('titre : obligatoire, 120 caracteres maximum');
+  if (!CATEGORY_IDS.includes(categorie)) errors.push(`categorie : une valeur parmi ${CATEGORY_IDS.join(', ')}`);
+  if (!ville || ville.length > 60) errors.push('ville : obligatoire, 60 caracteres maximum');
+  if (!contenu || contenu.length > 2000) errors.push('contenu : obligatoire, 2000 caracteres maximum');
+  if (auteur && auteur.length > 60) errors.push('auteur : 60 caracteres maximum');
+
+  let prix = null;
+  if (input.prix !== undefined && input.prix !== null && input.prix !== '') {
+    prix = Number(input.prix);
+    if (!Number.isFinite(prix) || prix < 0 || prix > 99999999) {
+      errors.push('prix : nombre positif (en euros) ou vide');
+    }
+  }
+
+  if (errors.length) return { errors };
+  return { value: { titre, categorie, ville, prix, contenu, auteur } };
+}
+
+const COLUMNS = `id, titre, categorie, ville, prix::float AS prix, contenu, auteur, created_at, updated_at`;
+
+async function handle(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const idMatch = path.match(/^\/conseils\/(\d+)$/);
+  const id = idMatch ? Number(idMatch[1]) : null;
+
   // Sonde de sante (readinessProbe) : OK seulement si la base repond
-  if (req.url === '/health') {
+  if (path === '/health') {
     try {
       await pool.query('SELECT 1');
       return send(res, 200, { status: 'ok' });
-    } catch (err) {
+    } catch {
       return send(res, 503, { status: 'db-unavailable' });
     }
   }
 
-  // Toute autre URL : enregistre une visite et renvoie le compteur
+  if (req.method === 'GET' && path === '/') {
+    const { rows } = await pool.query('SELECT COUNT(*)::int AS total FROM conseils');
+    return send(res, 200, { app: 'Le Petit Finlandais', pod: POD, conseils: rows[0].total });
+  }
+
+  if (req.method === 'GET' && path === '/categories') {
+    return send(res, 200, CATEGORIES);
+  }
+
+  if (req.method === 'GET' && path === '/villes') {
+    const { rows } = await pool.query('SELECT DISTINCT ville FROM conseils ORDER BY ville');
+    return send(res, 200, rows.map((r) => r.ville));
+  }
+
+  if (path === '/conseils') {
+    if (req.method === 'GET') {
+      const where = [];
+      const params = [];
+      const categorie = url.searchParams.get('categorie');
+      const ville = url.searchParams.get('ville');
+      if (categorie) {
+        params.push(categorie);
+        where.push(`categorie = $${params.length}`);
+      }
+      if (ville) {
+        params.push(ville);
+        where.push(`LOWER(ville) = LOWER($${params.length})`);
+      }
+      const sql = `SELECT ${COLUMNS} FROM conseils
+                   ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+                   ORDER BY updated_at DESC, id DESC`;
+      const { rows } = await pool.query(sql, params);
+      return send(res, 200, rows);
+    }
+    if (req.method === 'POST') {
+      const { value, errors } = validate(await readJson(req));
+      if (errors) return send(res, 400, { error: 'Donnees invalides', details: errors });
+      const { rows } = await pool.query(
+        `INSERT INTO conseils (titre, categorie, ville, prix, contenu, auteur)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLUMNS}`,
+        [value.titre, value.categorie, value.ville, value.prix, value.contenu, value.auteur],
+      );
+      return send(res, 201, rows[0]);
+    }
+  }
+
+  if (id !== null) {
+    if (req.method === 'GET') {
+      const { rows } = await pool.query(`SELECT ${COLUMNS} FROM conseils WHERE id = $1`, [id]);
+      return rows.length ? send(res, 200, rows[0]) : send(res, 404, { error: 'Conseil introuvable' });
+    }
+    if (req.method === 'PUT') {
+      const { value, errors } = validate(await readJson(req));
+      if (errors) return send(res, 400, { error: 'Donnees invalides', details: errors });
+      const { rows } = await pool.query(
+        `UPDATE conseils
+         SET titre = $1, categorie = $2, ville = $3, prix = $4, contenu = $5, auteur = $6,
+             updated_at = now()
+         WHERE id = $7 RETURNING ${COLUMNS}`,
+        [value.titre, value.categorie, value.ville, value.prix, value.contenu, value.auteur, id],
+      );
+      return rows.length ? send(res, 200, rows[0]) : send(res, 404, { error: 'Conseil introuvable' });
+    }
+    if (req.method === 'DELETE') {
+      const { rowCount } = await pool.query('DELETE FROM conseils WHERE id = $1', [id]);
+      return rowCount ? send(res, 204) : send(res, 404, { error: 'Conseil introuvable' });
+    }
+  }
+
+  return send(res, 404, { error: 'Route inconnue' });
+}
+
+const server = http.createServer(async (req, res) => {
   try {
-    await pool.query('INSERT INTO visits (pod) VALUES ($1)', [os.hostname()]);
-    const { rows } = await pool.query('SELECT COUNT(*)::int AS total FROM visits');
-    send(res, 200, {
-      message: 'Hello from the backend!',
-      pod: os.hostname(),
-      visits: rows[0].total,
-      timestamp: new Date().toISOString(),
-    });
+    await handle(req, res);
   } catch (err) {
-    send(res, 500, { error: 'Erreur base de donnees', detail: err.message });
+    console.log(`Erreur ${req.method} ${req.url} : ${err.message}`);
+    if (!res.headersSent) {
+      send(res, err.status || 500, { error: err.status ? err.message : 'Erreur base de donnees' });
+    }
   }
 });
 
 const PORT = process.env.PORT || 3000;
 initDb().then(() => {
-  server.listen(PORT, () => console.log(`Backend listening on port ${PORT}`));
+  server.listen(PORT, () => console.log(`Backend Le Petit Finlandais a l'ecoute sur le port ${PORT} (pod ${POD})`));
 });

@@ -2,29 +2,374 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <title>Microservices sur Kubernetes</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Le Petit Finlandais</title>
   <style>
-    body { font-family: sans-serif; text-align: center; margin-top: 10%; }
-    #result { font-size: 1.2em; color: #2c3e50; }
+    :root {
+      --neige: #f6f8fa;
+      --blanc: #ffffff;
+      --nuit: #0b1f3a;
+      --nuit-doux: #1b3358;
+      --aurore: #2bb673;
+      --aurore-fonce: #1f8f59;
+      --texte: #1b2a41;
+      --gris: #5b6b80;
+      --bord: #e3e8ef;
+      --rouge: #b23a3a;
+      --rayon: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--neige);
+      color: var(--texte);
+      line-height: 1.5;
+    }
+
+    /* En-tete : bleu nuit + liseré aurore */
+    header {
+      background: var(--nuit);
+      color: var(--blanc);
+      padding: 2.5rem 1.5rem 2rem;
+      border-bottom: 4px solid var(--aurore);
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; }
+    header h1 { margin: 0; font-size: 2rem; font-weight: 600; letter-spacing: 0.02em; }
+    header p { margin: 0.4rem 0 0; color: #c9d4e4; max-width: 640px; }
+
+    main { padding: 1.5rem; }
+
+    /* Barre d'outils : filtres + ajout */
+    .outils {
+      display: flex; flex-wrap: wrap; gap: 0.75rem;
+      align-items: center; justify-content: space-between;
+      margin-bottom: 1.5rem;
+    }
+    .puces { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .puce {
+      border: 1px solid var(--bord); background: var(--blanc); color: var(--texte);
+      padding: 0.4rem 0.9rem; border-radius: 999px; cursor: pointer; font: inherit; font-size: 0.92rem;
+    }
+    .puce:hover { border-color: var(--nuit-doux); }
+    .puce[aria-pressed="true"] { background: var(--nuit); border-color: var(--nuit); color: var(--blanc); }
+    .droite { display: flex; gap: 0.75rem; align-items: center; }
+    select, input, textarea {
+      font: inherit; color: var(--texte); background: var(--blanc);
+      border: 1px solid var(--bord); border-radius: 8px; padding: 0.5rem 0.7rem;
+    }
+    select:focus, input:focus, textarea:focus, .puce:focus-visible, button:focus-visible {
+      outline: 2px solid var(--aurore); outline-offset: 1px;
+    }
+    .btn {
+      font: inherit; border: none; border-radius: 8px; padding: 0.55rem 1rem; cursor: pointer;
+      background: var(--aurore); color: var(--blanc); font-weight: 600;
+    }
+    .btn:hover { background: var(--aurore-fonce); }
+    .btn.secondaire { background: transparent; color: var(--texte); border: 1px solid var(--bord); font-weight: 500; }
+    .btn.secondaire:hover { border-color: var(--nuit-doux); }
+
+    /* Cartes des conseils */
+    .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+    .carte {
+      background: var(--blanc); border: 1px solid var(--bord); border-radius: var(--rayon);
+      padding: 1.1rem 1.2rem; display: flex; flex-direction: column; gap: 0.5rem;
+    }
+    .etiquette {
+      align-self: flex-start; font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--nuit-doux); background: #e8eef7;
+      padding: 0.15rem 0.55rem; border-radius: 4px;
+    }
+    .carte h2 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+    .meta { color: var(--gris); font-size: 0.9rem; display: flex; gap: 0.9rem; flex-wrap: wrap; }
+    .prix { color: var(--aurore-fonce); font-weight: 600; }
+    .contenu { margin: 0; white-space: pre-wrap; }
+    .auteur { color: var(--gris); font-size: 0.85rem; font-style: italic; }
+    .actions { margin-top: auto; padding-top: 0.5rem; display: flex; gap: 0.5rem; }
+    .lien {
+      font: inherit; font-size: 0.88rem; background: none; border: none; padding: 0.2rem 0;
+      cursor: pointer; color: var(--nuit-doux); text-decoration: underline; text-underline-offset: 3px;
+    }
+    .lien.danger { color: var(--rouge); }
+
+    .vide, .erreur {
+      text-align: center; padding: 3rem 1rem; color: var(--gris);
+      border: 1px dashed var(--bord); border-radius: var(--rayon); background: var(--blanc);
+    }
+    .erreur { color: var(--rouge); }
+
+    /* Formulaire (fenetre modale) */
+    dialog {
+      border: none; border-radius: 12px; padding: 0; width: min(560px, 94vw);
+      box-shadow: 0 20px 50px rgba(11, 31, 58, 0.25);
+    }
+    dialog::backdrop { background: rgba(11, 31, 58, 0.45); }
+    form { padding: 1.5rem; display: grid; gap: 0.9rem; }
+    form h2 { margin: 0; font-size: 1.25rem; }
+    label { display: grid; gap: 0.3rem; font-size: 0.9rem; font-weight: 600; }
+    label span.aide { font-weight: 400; color: var(--gris); }
+    .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
+    textarea { min-height: 120px; resize: vertical; }
+    .erreurs { color: var(--rouge); font-size: 0.9rem; margin: 0; }
+    .pied-form { display: flex; justify-content: flex-end; gap: 0.5rem; }
+
+    footer { color: var(--gris); font-size: 0.82rem; text-align: center; padding: 2rem 1rem 2.5rem; }
+
+    @media (max-width: 560px) {
+      .deux { grid-template-columns: 1fr; }
+      header h1 { font-size: 1.6rem; }
+    }
   </style>
 </head>
 <body>
-  <h1>Microservices sur Kubernetes</h1>
-  <p id="result">Chargement...</p>
+  <header>
+    <div class="wrap">
+      <h1>Le Petit Finlandais</h1>
+      <p>Les conseils d'anciens étudiants en échange pour bien vivre son semestre en Finlande : logement, transport, bons plans et vocabulaire de survie.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="outils">
+      <div class="puces" id="puces" role="group" aria-label="Filtrer par catégorie"></div>
+      <div class="droite">
+        <select id="filtre-ville" aria-label="Filtrer par ville">
+          <option value="">Toutes les villes</option>
+        </select>
+        <button class="btn" id="ajouter" type="button">+ Ajouter un conseil</button>
+      </div>
+    </div>
+
+    <div id="liste" aria-live="polite"></div>
+  </main>
+
+  <footer>
+    Projet ESIEA Virtualisation &amp; Conteneurisation, déployé sur Kubernetes (Minikube).
+    <span id="pod"></span>
+  </footer>
+
+  <dialog id="fenetre">
+    <form id="formulaire" novalidate>
+      <h2 id="titre-form">Nouveau conseil</h2>
+      <label>Titre
+        <input name="titre" maxlength="120" required placeholder="Ex. : Demander un logement étudiant tôt" />
+      </label>
+      <div class="deux">
+        <label>Catégorie
+          <select name="categorie" id="champ-categorie" required></select>
+        </label>
+        <label>Ville
+          <input name="ville" maxlength="60" required placeholder="Ex. : Helsinki" list="villes-connues" />
+        </label>
+      </div>
+      <label>Prix en € <span class="aide">(facultatif, 0 = gratuit)</span>
+        <input name="prix" type="number" min="0" step="0.01" inputmode="decimal" />
+      </label>
+      <label>Conseil
+        <textarea name="contenu" maxlength="2000" required placeholder="Ce que vous auriez aimé savoir avant de partir…"></textarea>
+      </label>
+      <label>Auteur <span class="aide">(facultatif)</span>
+        <input name="auteur" maxlength="60" />
+      </label>
+      <p class="erreurs" id="erreurs" role="alert"></p>
+      <div class="pied-form">
+        <button class="btn secondaire" type="button" id="annuler">Annuler</button>
+        <button class="btn" type="submit">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+  <datalist id="villes-connues"></datalist>
+
   <script>
     // URL relative : Nginx (frontend/nginx.conf) relaie /api/ vers le Service backend.
-    // Aucune IP ni port en dur : fonctionne via NodePort, port-forward ou Ingress.
-    const BACKEND_URL = "/api/";
+    const API = "/api";
 
-    fetch(BACKEND_URL)
-      .then(r => r.json())
-      .then(data => {
-        document.getElementById("result").textContent =
-          `${data.message} (pod: ${data.pod}) - visites enregistrees en base : ${data.visits}`;
-      })
-      .catch(err => {
-        document.getElementById("result").textContent = "Erreur: impossible de joindre le backend (" + err + ")";
+    const etat = { categories: [], categorie: "", ville: "", enEdition: null };
+    const $ = (id) => document.getElementById(id);
+
+    async function api(chemin, options = {}) {
+      const r = await fetch(API + chemin, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
       });
+      const pod = r.headers.get("X-Pod");
+      if (pod) $("pod").textContent = `Dernière réponse du pod backend : ${pod}`;
+      const corps = r.status === 204 ? null : await r.json();
+      if (!r.ok) {
+        const err = new Error(corps?.error || `Erreur HTTP ${r.status}`);
+        err.details = corps?.details;
+        throw err;
+      }
+      return corps;
+    }
+
+    // Petit utilitaire : cree un element avec du texte (jamais de HTML injecte)
+    function el(tag, classe, texte) {
+      const e = document.createElement(tag);
+      if (classe) e.className = classe;
+      if (texte !== undefined) e.textContent = texte;
+      return e;
+    }
+
+    const libelle = (id) => etat.categories.find((c) => c.id === id)?.label || id;
+    const formatPrix = (p) =>
+      p === null ? null : p === 0 ? "Gratuit" : p.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+
+    function afficherPuces() {
+      const puces = $("puces");
+      puces.replaceChildren();
+      for (const c of [{ id: "", label: "Tout" }, ...etat.categories]) {
+        const b = el("button", "puce", c.label);
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(etat.categorie === c.id));
+        b.onclick = () => { etat.categorie = c.id; afficherPuces(); chargerConseils(); };
+        puces.append(b);
+      }
+    }
+
+    async function chargerVilles() {
+      const villes = await api("/villes");
+      const select = $("filtre-ville");
+      select.replaceChildren(el("option", "", "Toutes les villes"));
+      select.firstChild.value = "";
+      const datalist = $("villes-connues");
+      datalist.replaceChildren();
+      for (const v of villes) {
+        const o = el("option", "", v);
+        o.value = v;
+        select.append(o);
+        const d = el("option");
+        d.value = v;
+        datalist.append(d);
+      }
+      // si la ville filtree n'existe plus, on revient a "toutes"
+      if (!villes.includes(etat.ville)) etat.ville = "";
+      select.value = etat.ville;
+    }
+
+    async function chargerConseils() {
+      const liste = $("liste");
+      const params = new URLSearchParams();
+      if (etat.categorie) params.set("categorie", etat.categorie);
+      if (etat.ville) params.set("ville", etat.ville);
+      try {
+        const conseils = await api("/conseils" + (params.size ? "?" + params : ""));
+        liste.replaceChildren();
+        if (!conseils.length) {
+          liste.append(el("div", "vide",
+            etat.categorie || etat.ville
+              ? "Aucun conseil pour ce filtre."
+              : "Aucun conseil pour l'instant : ajoutez le premier !"));
+          return;
+        }
+        const grille = el("div", "grille");
+        for (const c of conseils) grille.append(carte(c));
+        liste.append(grille);
+      } catch (err) {
+        liste.replaceChildren(el("div", "erreur", "Impossible de joindre le backend : " + err.message));
+      }
+    }
+
+    function carte(c) {
+      const art = el("article", "carte");
+      art.append(el("span", "etiquette", libelle(c.categorie)));
+      art.append(el("h2", "", c.titre));
+      const meta = el("div", "meta");
+      meta.append(el("span", "", "📍 " + c.ville));
+      const prix = formatPrix(c.prix);
+      if (prix) meta.append(el("span", "prix", prix));
+      art.append(meta);
+      art.append(el("p", "contenu", c.contenu));
+      if (c.auteur) art.append(el("span", "auteur", "— " + c.auteur));
+
+      const actions = el("div", "actions");
+      const modifier = el("button", "lien", "Modifier");
+      modifier.type = "button";
+      modifier.onclick = () => ouvrirFormulaire(c);
+      const supprimer = el("button", "lien danger", "Supprimer");
+      supprimer.type = "button";
+      supprimer.onclick = async () => {
+        if (!confirm(`Supprimer le conseil « ${c.titre} » ?`)) return;
+        try {
+          await api(`/conseils/${c.id}`, { method: "DELETE" });
+          await rafraichir();
+        } catch (err) {
+          alert("Suppression impossible : " + err.message);
+        }
+      };
+      actions.append(modifier, supprimer);
+      art.append(actions);
+      return art;
+    }
+
+    function ouvrirFormulaire(conseil = null) {
+      const f = $("formulaire");
+      f.reset();
+      $("erreurs").textContent = "";
+      etat.enEdition = conseil ? conseil.id : null;
+      $("titre-form").textContent = conseil ? "Modifier le conseil" : "Nouveau conseil";
+      if (conseil) {
+        f.titre.value = conseil.titre;
+        f.categorie.value = conseil.categorie;
+        f.ville.value = conseil.ville;
+        f.prix.value = conseil.prix ?? "";
+        f.contenu.value = conseil.contenu;
+        f.auteur.value = conseil.auteur ?? "";
+      } else if (etat.categorie) {
+        f.categorie.value = etat.categorie;
+      }
+      $("fenetre").showModal();
+      f.titre.focus();
+    }
+
+    $("formulaire").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const donnees = {
+        titre: f.titre.value,
+        categorie: f.categorie.value,
+        ville: f.ville.value,
+        prix: f.prix.value === "" ? null : f.prix.value,
+        contenu: f.contenu.value,
+        auteur: f.auteur.value,
+      };
+      try {
+        if (etat.enEdition) {
+          await api(`/conseils/${etat.enEdition}`, { method: "PUT", body: JSON.stringify(donnees) });
+        } else {
+          await api("/conseils", { method: "POST", body: JSON.stringify(donnees) });
+        }
+        $("fenetre").close();
+        await rafraichir();
+      } catch (err) {
+        $("erreurs").textContent = err.details ? err.details.join(" · ") : err.message;
+      }
+    });
+
+    $("annuler").onclick = () => $("fenetre").close();
+    $("ajouter").onclick = () => ouvrirFormulaire();
+    $("filtre-ville").onchange = (e) => { etat.ville = e.target.value; chargerConseils(); };
+
+    async function rafraichir() {
+      await chargerVilles();
+      await chargerConseils();
+    }
+
+    (async function demarrer() {
+      try {
+        etat.categories = await api("/categories");
+        const champ = $("champ-categorie");
+        for (const c of etat.categories) {
+          const o = el("option", "", c.label);
+          o.value = c.id;
+          champ.append(o);
+        }
+        afficherPuces();
+        await rafraichir();
+      } catch (err) {
+        $("liste").replaceChildren(el("div", "erreur", "Impossible de joindre le backend : " + err.message));
+      }
+    })();
   </script>
 </body>
 </html>
