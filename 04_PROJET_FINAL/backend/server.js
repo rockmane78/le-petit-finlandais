@@ -23,8 +23,10 @@ const CATEGORIES = [
   { id: 'transport', label: 'Transport' },
   { id: 'bons_plans', label: 'Bons plans' },
   { id: 'vocabulaire', label: 'Vocabulaire de survie' },
+  { id: 'a_visiter', label: 'À visiter & saunas' },
 ];
 const CATEGORY_IDS = CATEGORIES.map((c) => c.id);
+const CATEGORY_CHECK = `categorie IN (${CATEGORY_IDS.map((id) => `'${id}'`).join(', ')})`;
 
 // Connexion a PostgreSQL : parametres fournis par Kubernetes (Secret + variables d'env)
 const pool = new Pool({
@@ -45,15 +47,23 @@ async function initDb() {
       await pool.query(`CREATE TABLE IF NOT EXISTS conseils (
         id         SERIAL PRIMARY KEY,
         titre      VARCHAR(120)  NOT NULL,
-        categorie  VARCHAR(20)   NOT NULL
-                   CHECK (categorie IN ('logement', 'transport', 'bons_plans', 'vocabulaire')),
+        categorie  VARCHAR(20)   NOT NULL,
         ville      VARCHAR(60)   NOT NULL,
         prix       NUMERIC(10,2) CHECK (prix >= 0),
         contenu    TEXT          NOT NULL,
         auteur     VARCHAR(60),
+        latitude   NUMERIC(8,5)  CHECK (latitude BETWEEN -90 AND 90),
+        longitude  NUMERIC(8,5)  CHECK (longitude BETWEEN -180 AND 180),
         created_at TIMESTAMPTZ   NOT NULL DEFAULT now(),
         updated_at TIMESTAMPTZ   NOT NULL DEFAULT now()
       )`);
+      // Migration d'une base creee par une version precedente :
+      // colonnes de position + liste des categories a jour
+      await pool.query(`ALTER TABLE conseils
+        ADD COLUMN IF NOT EXISTS latitude  NUMERIC(8,5) CHECK (latitude BETWEEN -90 AND 90),
+        ADD COLUMN IF NOT EXISTS longitude NUMERIC(8,5) CHECK (longitude BETWEEN -180 AND 180)`);
+      await pool.query(`ALTER TABLE conseils DROP CONSTRAINT IF EXISTS conseils_categorie_check`);
+      await pool.query(`ALTER TABLE conseils ADD CONSTRAINT conseils_categorie_check CHECK (${CATEGORY_CHECK})`);
       console.log('Base de donnees prete');
       return;
     } catch (err) {
@@ -119,11 +129,25 @@ function validate(input) {
     }
   }
 
+  // Position facultative : latitude et longitude ensemble, ou aucune des deux
+  const vide = (v) => v === undefined || v === null || v === '';
+  let latitude = null;
+  let longitude = null;
+  if (vide(input.latitude) !== vide(input.longitude)) {
+    errors.push('position : latitude et longitude doivent etre fournies ensemble');
+  } else if (!vide(input.latitude)) {
+    latitude = Number(input.latitude);
+    longitude = Number(input.longitude);
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) errors.push('latitude : entre -90 et 90');
+    if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) errors.push('longitude : entre -180 et 180');
+  }
+
   if (errors.length) return { errors };
-  return { value: { titre, categorie, ville, prix, contenu, auteur } };
+  return { value: { titre, categorie, ville, prix, contenu, auteur, latitude, longitude } };
 }
 
-const COLUMNS = `id, titre, categorie, ville, prix::float AS prix, contenu, auteur, created_at, updated_at`;
+const COLUMNS = `id, titre, categorie, ville, prix::float AS prix, contenu, auteur,
+  latitude::float AS latitude, longitude::float AS longitude, created_at, updated_at`;
 
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
@@ -179,9 +203,10 @@ async function handle(req, res) {
       const { value, errors } = validate(await readJson(req));
       if (errors) return send(res, 400, { error: 'Donnees invalides', details: errors });
       const { rows } = await pool.query(
-        `INSERT INTO conseils (titre, categorie, ville, prix, contenu, auteur)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLUMNS}`,
-        [value.titre, value.categorie, value.ville, value.prix, value.contenu, value.auteur],
+        `INSERT INTO conseils (titre, categorie, ville, prix, contenu, auteur, latitude, longitude)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${COLUMNS}`,
+        [value.titre, value.categorie, value.ville, value.prix, value.contenu, value.auteur,
+          value.latitude, value.longitude],
       );
       return send(res, 201, rows[0]);
     }
@@ -198,9 +223,10 @@ async function handle(req, res) {
       const { rows } = await pool.query(
         `UPDATE conseils
          SET titre = $1, categorie = $2, ville = $3, prix = $4, contenu = $5, auteur = $6,
-             updated_at = now()
-         WHERE id = $7 RETURNING ${COLUMNS}`,
-        [value.titre, value.categorie, value.ville, value.prix, value.contenu, value.auteur, id],
+             latitude = $7, longitude = $8, updated_at = now()
+         WHERE id = $9 RETURNING ${COLUMNS}`,
+        [value.titre, value.categorie, value.ville, value.prix, value.contenu, value.auteur,
+          value.latitude, value.longitude, id],
       );
       return rows.length ? send(res, 200, rows[0]) : send(res, 404, { error: 'Conseil introuvable' });
     }

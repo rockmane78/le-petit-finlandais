@@ -2,13 +2,15 @@
 
 ## Objectif
 
-**Le Petit Finlandais** est un guide pour les futurs étudiants de l'ESIEA qui partent en échange en Finlande. Les anciens étudiants y publient leurs **conseils**, triés par catégorie (**logement**, **transport**, **bons plans**, **vocabulaire de survie**), avec la ville concernée et, si besoin, un prix.
+**Le Petit Finlandais** est un guide pour les futurs étudiants de l'ESIEA qui partent en échange en Finlande. Les anciens étudiants y publient leurs **conseils**, triés par catégorie (**logement**, **transport**, **bons plans**, **vocabulaire de survie**, **à visiter & saunas**), avec la ville concernée, un prix facultatif et une position facultative sur la carte.
 
 Fonctionnalités :
 
 - créer, lister, modifier et supprimer un conseil (CRUD complet) ;
 - filtrer par catégorie et par ville ;
-- données enregistrées dans PostgreSQL, sur un volume persistant.
+- **vue carte** (Leaflet + OpenStreetMap) : un point coloré par conseil ; la position se choisit en cliquant sur une mini-carte dans le formulaire ; sans position, le conseil est placé au centre de sa ville ;
+- données enregistrées dans PostgreSQL, sur un volume persistant ;
+- jeu de **données d'exemple** (`scripts/donnees-exemple.sh`).
 
 L'application est découpée en trois composants, chacun dans ses propres **pods** :
 
@@ -54,14 +56,17 @@ Chaque réponse porte un en-tête `X-Pod` avec le nom du pod backend qui l'a ser
 |---|---|---|
 | `id` | `SERIAL` | clé primaire |
 | `titre` | `VARCHAR(120)` | obligatoire |
-| `categorie` | `VARCHAR(20)` | `logement`, `transport`, `bons_plans` ou `vocabulaire` |
+| `categorie` | `VARCHAR(20)` | `logement`, `transport`, `bons_plans`, `vocabulaire` ou `a_visiter` |
 | `ville` | `VARCHAR(60)` | obligatoire |
 | `prix` | `NUMERIC(10,2)` | facultatif, `>= 0` (en euros) |
 | `contenu` | `TEXT` | obligatoire |
 | `auteur` | `VARCHAR(60)` | facultatif |
+| `latitude`, `longitude` | `NUMERIC(8,5)` | facultatives, fournies ensemble |
 | `created_at`, `updated_at` | `TIMESTAMPTZ` | remplis automatiquement |
 
-La table est créée par le backend à son démarrage (`CREATE TABLE IF NOT EXISTS`).
+La table est créée par le backend à son démarrage (`CREATE TABLE IF NOT EXISTS`). Une base créée par une version précédente est mise à jour au démarrage (`ALTER TABLE … ADD COLUMN IF NOT EXISTS`, contrainte des catégories recréée).
+
+La carte utilise [Leaflet](https://leafletjs.com/) 1.9.4 (licence BSD-2), copié dans `frontend/vendor/leaflet/` et servi par Nginx, et les fonds de carte OpenStreetMap (chargés par le navigateur, qui doit avoir accès à Internet).
 
 ## Préparation de la VM
 
@@ -94,12 +99,23 @@ kubectl get nodes
 ```bash
 cd /vagrant/04_PROJET_FINAL
 eval "$(minikube docker-env --profile=minikube)"
-docker build -t petit-finlandais-backend:1.0 ./backend
-docker build -t petit-finlandais-frontend:1.0 ./frontend
+docker build -t petit-finlandais-backend:1.1 ./backend
+docker build -t petit-finlandais-frontend:1.1 ./frontend
 docker images | grep petit-finlandais
 ```
 
 Les manifests utilisent `imagePullPolicy: Never` : Kubernetes prend les images construites sur place. La base utilise l'image officielle `postgres:17-alpine`.
+
+> `429 Too Many Requests` / `toomanyrequests` pendant le build : Docker Hub limite les téléchargements anonymes. Récupérer les images de base depuis le miroir public de Google, puis construire avec le builder classique (qui réutilise les images locales) :
+>
+> ```bash
+> for img in node:22-alpine nginx:1.27-alpine; do
+>   docker pull mirror.gcr.io/library/$img && docker tag mirror.gcr.io/library/$img $img
+> done
+> export DOCKER_BUILDKIT=0
+> ```
+>
+> puis relancer les deux `docker build`.
 
 ### Étape 2 : déployer
 
@@ -123,6 +139,14 @@ Résultat attendu : 4 pods `Running` (1 `database`, 1 `backend`, 2 `frontend`), 
 
 ### Étape 3 : tester
 
+#### Données d'exemple
+
+```bash
+bash scripts/donnees-exemple.sh
+```
+
+Ajoute par l'API les 24 conseils de `scripts/donnees-exemple.jsonl` (un conseil JSON par ligne), dont une partie avec une position GPS. Un titre déjà présent n'est pas ajouté une seconde fois : le script peut être relancé sans créer de doublons.
+
 #### Tests manuels
 
 ```bash
@@ -144,7 +168,7 @@ bash scripts/smoke-test.sh
 cat rapports/tests.txt
 ```
 
-Le script vérifie les trois composants, puis le CRUD complet sur un conseil de test (créer, lister, lire, modifier, filtrer, supprimer) et le refus de données invalides. Le conseil de test est supprimé à la fin. Le rapport est écrit dans `rapports/tests.txt` ; le script sort en erreur si un test échoue.
+Le script vérifie les trois composants, puis le CRUD complet sur un conseil de test (créer, lister, lire, modifier avec position GPS, filtrer, supprimer), le refus de données invalides et la présence de Leaflet pour la carte. Le conseil de test est supprimé à la fin. Le rapport est écrit dans `rapports/tests.txt` ; le script sort en erreur si un test échoue.
 
 #### Accès depuis le navigateur Windows
 
@@ -153,6 +177,8 @@ kubectl port-forward --address 0.0.0.0 -n petit-finlandais svc/frontend-service 
 ```
 
 💻 Ouvrir **http://192.168.56.11:8081** dans le navigateur Windows. Le port 8081 est ouvert dans le pare-feu de la VM par `postinstall.sh` (`sudo firewall-cmd --list-ports`).
+
+> Le port-forward est attaché à **un pod** frontend : il s'arrête (`lost connection to pod`) quand ce pod est remplacé (nouvelle image, redémarrage de la VM…). Il suffit de relancer la commande.
 
 ### Étape 4 : persistance des données
 
@@ -187,13 +213,16 @@ Le Deployment transmet le nouveau nombre de réplicas à son ReplicaSet, qui cr�
 04_PROJET_FINAL/
 ├── backend/            # API Node.js (port 3000) + client PostgreSQL + Dockerfile
 ├── frontend/           # page web (index.html) + nginx.conf (proxy /api/) + Dockerfile
+│   └── vendor/leaflet/ # bibliotheque de carte Leaflet 1.9.4 (licence BSD-2)
 ├── k8s/
 │   ├── namespace.yaml
 │   ├── database.yaml   # Secret + PVC + Deployment PostgreSQL + Service ClusterIP 5432
 │   ├── backend.yaml    # Deployment + Service NodePort 30080
 │   └── frontend.yaml   # Deployment + Service NodePort 30081
 ├── scripts/
-│   └── smoke-test.sh   # tests HTTP + CRUD + rapport
+│   ├── smoke-test.sh          # tests HTTP + CRUD + rapport
+│   ├── donnees-exemple.sh     # ajoute les conseils d'exemple par l'API
+│   └── donnees-exemple.jsonl  # 24 conseils d'exemple (un JSON par ligne)
 ├── TRAVAIL_A_RENDRE.md # sujet et exigences du projet
 ├── FICHE_REVISION_K8S.md
 └── README.md           # ce fichier

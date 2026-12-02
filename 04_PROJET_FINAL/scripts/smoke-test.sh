@@ -88,15 +88,16 @@ if [[ -n "${id}" ]]; then
 
     # MODIFIER
     out="$(req PUT "${API}/conseils/${id}" \
-        "{\"titre\":\"${titre} (modifie)\",\"categorie\":\"bons_plans\",\"ville\":\"Tampere\",\"prix\":0,\"contenu\":\"Modifie par smoke-test.sh\"}")"
-    if [[ "$(head -1 <<<"${out}")" == "200" ]] && grep -q '"ville":"Tampere"' <<<"${out}"; then
-        ok "Modifier (PUT /conseils/${id})"
+        "{\"titre\":\"${titre} (modifie)\",\"categorie\":\"a_visiter\",\"ville\":\"Tampere\",\"prix\":0,\"contenu\":\"Modifie par smoke-test.sh\",\"latitude\":61.4978,\"longitude\":23.761}")"
+    if [[ "$(head -1 <<<"${out}")" == "200" ]] && grep -q '"ville":"Tampere"' <<<"${out}" \
+        && grep -q '"latitude":61.4978' <<<"${out}"; then
+        ok "Modifier (PUT /conseils/${id}, avec position GPS)"
     else fail "Modifier ${out}"; fi
 
     # FILTRER
-    out="$(req GET "${API}/conseils?categorie=bons_plans&ville=tampere")"
+    out="$(req GET "${API}/conseils?categorie=a_visiter&ville=tampere")"
     if grep -q "${titre} (modifie)" <<<"${out}"; then
-        ok "Filtrer (categorie=bons_plans & ville=tampere)"
+        ok "Filtrer (categorie=a_visiter & ville=tampere)"
     else fail "Filtrer"; fi
 
     # SUPPRIMER
@@ -110,6 +111,13 @@ fi
 # VALIDATION : un conseil sans titre ni categorie valide est refuse
 out="$(req POST "${API}/conseils" '{"titre":"","categorie":"inconnue","ville":"Oulu","contenu":"x"}')"
 if [[ "$(head -1 <<<"${out}")" == "400" ]]; then ok "Validation (donnees invalides -> 400)"; else fail "Validation ${out}"; fi
+
+# VALIDATION : une position incomplete (latitude sans longitude) est refusee
+out="$(req POST "${API}/conseils" '{"titre":"t","categorie":"logement","ville":"Oulu","contenu":"x","latitude":65}')"
+if [[ "$(head -1 <<<"${out}")" == "400" ]]; then ok "Validation (position incomplete -> 400)"; else fail "Validation position ${out}"; fi
+
+# CARTE : la bibliotheque Leaflet est servie par Nginx
+check "Frontend (Leaflet pour la carte)" "http://${ip}:${FRONTEND_PORT}/vendor/leaflet/leaflet.js" "Leaflet" || true
 
 log ""
 kubectl get pods -n "${NAMESPACE}" -o wide | tee -a "${report}"

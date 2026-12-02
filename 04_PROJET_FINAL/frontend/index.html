@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Le Petit Finlandais</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
   <style>
     :root {
       --neige: #f6f8fa;
@@ -40,20 +41,28 @@
 
     main { padding: 1.5rem; }
 
-    /* Barre d'outils : filtres + ajout */
-    .outils {
-      display: flex; flex-wrap: wrap; gap: 0.75rem;
-      align-items: center; justify-content: space-between;
-      margin-bottom: 1.5rem;
-    }
+    /* Barre d'outils : filtres + vue + ajout */
+    .outils { display: grid; gap: 0.9rem; margin-bottom: 1.5rem; }
+    .ligne { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; }
     .puces { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .puce {
+      display: inline-flex; align-items: center; gap: 0.45rem;
       border: 1px solid var(--bord); background: var(--blanc); color: var(--texte);
       padding: 0.4rem 0.9rem; border-radius: 999px; cursor: pointer; font: inherit; font-size: 0.92rem;
     }
     .puce:hover { border-color: var(--nuit-doux); }
     .puce[aria-pressed="true"] { background: var(--nuit); border-color: var(--nuit); color: var(--blanc); }
-    .droite { display: flex; gap: 0.75rem; align-items: center; }
+    .point { width: 0.6rem; height: 0.6rem; border-radius: 50%; flex: none; }
+    .droite { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+
+    .bascule { display: inline-flex; border: 1px solid var(--bord); border-radius: 8px; overflow: hidden; background: var(--blanc); }
+    .bascule button {
+      font: inherit; font-size: 0.92rem; border: none; background: none; color: var(--texte);
+      padding: 0.45rem 0.9rem; cursor: pointer;
+    }
+    .bascule button + button { border-left: 1px solid var(--bord); }
+    .bascule button[aria-pressed="true"] { background: var(--nuit); color: var(--blanc); }
+
     select, input, textarea {
       font: inherit; color: var(--texte); background: var(--blanc);
       border: 1px solid var(--bord); border-radius: 8px; padding: 0.5rem 0.7rem;
@@ -74,18 +83,18 @@
     .carte {
       background: var(--blanc); border: 1px solid var(--bord); border-radius: var(--rayon);
       padding: 1.1rem 1.2rem; display: flex; flex-direction: column; gap: 0.5rem;
+      border-top: 3px solid var(--couleur, var(--nuit-doux));
     }
     .etiquette {
       align-self: flex-start; font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
-      letter-spacing: 0.06em; color: var(--nuit-doux); background: #e8eef7;
-      padding: 0.15rem 0.55rem; border-radius: 4px;
+      letter-spacing: 0.06em; color: var(--couleur, var(--nuit-doux));
     }
     .carte h2 { margin: 0; font-size: 1.1rem; font-weight: 600; }
     .meta { color: var(--gris); font-size: 0.9rem; display: flex; gap: 0.9rem; flex-wrap: wrap; }
     .prix { color: var(--aurore-fonce); font-weight: 600; }
     .contenu { margin: 0; white-space: pre-wrap; }
     .auteur { color: var(--gris); font-size: 0.85rem; font-style: italic; }
-    .actions { margin-top: auto; padding-top: 0.5rem; display: flex; gap: 0.5rem; }
+    .actions { margin-top: auto; padding-top: 0.5rem; display: flex; gap: 0.9rem; }
     .lien {
       font: inherit; font-size: 0.88rem; background: none; border: none; padding: 0.2rem 0;
       cursor: pointer; color: var(--nuit-doux); text-decoration: underline; text-underline-offset: 3px;
@@ -98,18 +107,33 @@
     }
     .erreur { color: var(--rouge); }
 
+    /* Vue carte */
+    #vue-carte { display: none; }
+    #carte {
+      height: 560px; border-radius: var(--rayon); border: 1px solid var(--bord);
+      background: #dfe7ef; z-index: 0;
+    }
+    .note-carte { color: var(--gris); font-size: 0.85rem; margin: 0.6rem 0 0; }
+    .popup h3 { margin: 0.15rem 0 0.25rem; font-size: 1rem; }
+    .popup p { margin: 0.35rem 0 0; white-space: pre-wrap; }
+    .popup .meta { font-size: 0.85rem; }
+    .popup .approx { color: var(--gris); font-size: 0.78rem; font-style: italic; }
+    .leaflet-popup-content { font-family: inherit; color: var(--texte); max-width: 280px; }
+
     /* Formulaire (fenetre modale) */
     dialog {
-      border: none; border-radius: 12px; padding: 0; width: min(560px, 94vw);
+      border: none; border-radius: 12px; padding: 0; width: min(600px, 94vw);
       box-shadow: 0 20px 50px rgba(11, 31, 58, 0.25);
     }
     dialog::backdrop { background: rgba(11, 31, 58, 0.45); }
     form { padding: 1.5rem; display: grid; gap: 0.9rem; }
     form h2 { margin: 0; font-size: 1.25rem; }
     label { display: grid; gap: 0.3rem; font-size: 0.9rem; font-weight: 600; }
-    label span.aide { font-weight: 400; color: var(--gris); }
+    .aide { font-weight: 400; color: var(--gris); font-size: 0.85rem; }
     .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
-    textarea { min-height: 120px; resize: vertical; }
+    textarea { min-height: 110px; resize: vertical; }
+    #carte-form { height: 220px; border-radius: 8px; border: 1px solid var(--bord); z-index: 0; }
+    .position { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--gris); }
     .erreurs { color: var(--rouge); font-size: 0.9rem; margin: 0; }
     .pied-form { display: flex; justify-content: flex-end; gap: 0.5rem; }
 
@@ -118,6 +142,7 @@
     @media (max-width: 560px) {
       .deux { grid-template-columns: 1fr; }
       header h1 { font-size: 1.6rem; }
+      #carte { height: 420px; }
     }
   </style>
 </head>
@@ -125,27 +150,38 @@
   <header>
     <div class="wrap">
       <h1>Le Petit Finlandais</h1>
-      <p>Les conseils d'anciens étudiants en échange pour bien vivre son semestre en Finlande : logement, transport, bons plans et vocabulaire de survie.</p>
+      <p>Les conseils d'anciens étudiants en échange pour bien vivre son semestre en Finlande : logement, transport, bons plans, vocabulaire de survie, saunas et lieux à ne pas manquer.</p>
     </div>
   </header>
 
   <main class="wrap">
     <div class="outils">
       <div class="puces" id="puces" role="group" aria-label="Filtrer par catégorie"></div>
-      <div class="droite">
-        <select id="filtre-ville" aria-label="Filtrer par ville">
-          <option value="">Toutes les villes</option>
-        </select>
-        <button class="btn" id="ajouter" type="button">+ Ajouter un conseil</button>
+      <div class="ligne">
+        <div class="bascule" role="group" aria-label="Affichage">
+          <button type="button" id="vue-btn-liste" aria-pressed="true">Liste</button>
+          <button type="button" id="vue-btn-carte" aria-pressed="false">Carte</button>
+        </div>
+        <div class="droite">
+          <select id="filtre-ville" aria-label="Filtrer par ville">
+            <option value="">Toutes les villes</option>
+          </select>
+          <button class="btn" id="ajouter" type="button">+ Ajouter un conseil</button>
+        </div>
       </div>
     </div>
 
-    <div id="liste" aria-live="polite"></div>
+    <section id="vue-liste" aria-live="polite"></section>
+    <section id="vue-carte">
+      <div id="carte" aria-label="Carte des conseils"></div>
+      <p class="note-carte" id="note-carte"></p>
+    </section>
   </main>
 
   <footer>
     Projet ESIEA Virtualisation &amp; Conteneurisation, déployé sur Kubernetes (Minikube).
-    <span id="pod"></span>
+    Fond de carte © contributeurs OpenStreetMap.
+    <br /><span id="pod"></span>
   </footer>
 
   <dialog id="fenetre">
@@ -168,6 +204,14 @@
       <label>Conseil
         <textarea name="contenu" maxlength="2000" required placeholder="Ce que vous auriez aimé savoir avant de partir…"></textarea>
       </label>
+      <div>
+        <label for="carte-form">Position sur la carte <span class="aide">(facultatif : cliquez sur la carte pour placer le point)</span></label>
+        <div id="carte-form"></div>
+        <div class="position">
+          <span id="position-texte">Aucune position : le conseil sera placé au centre de sa ville si elle est connue.</span>
+          <button type="button" class="lien" id="retirer-position" hidden>Retirer la position</button>
+        </div>
+      </div>
       <label>Auteur <span class="aide">(facultatif)</span>
         <input name="auteur" maxlength="60" />
       </label>
@@ -180,11 +224,35 @@
   </dialog>
   <datalist id="villes-connues"></datalist>
 
+  <script src="vendor/leaflet/leaflet.js"></script>
   <script>
     // URL relative : Nginx (frontend/nginx.conf) relaie /api/ vers le Service backend.
     const API = "/api";
 
-    const etat = { categories: [], categorie: "", ville: "", enEdition: null };
+    // Couleur de chaque categorie (liste, puces et points de la carte)
+    const COULEURS = {
+      logement: "#1b3358",     // bleu nuit
+      transport: "#2f6fb3",    // bleu lac
+      bons_plans: "#1f8f59",   // vert aurore
+      vocabulaire: "#7b5ea7",  // violet aurore
+      a_visiter: "#b23a3a",    // rouge cabane
+    };
+
+    // Centre approximatif des principales villes : position de repli
+    // pour un conseil sans coordonnees precises
+    const VILLES = {
+      helsinki: [60.1699, 24.9384], espoo: [60.2055, 24.6559], vantaa: [60.2934, 25.0378],
+      tampere: [61.4978, 23.761], turku: [60.4518, 22.2666], oulu: [65.0121, 25.4651],
+      rovaniemi: [66.5039, 25.7294], jyvaskyla: [62.2426, 25.7473], lahti: [60.9827, 25.6612],
+      kuopio: [62.8924, 27.677], vaasa: [63.0951, 21.6165], joensuu: [62.601, 29.7636],
+      lappeenranta: [61.0587, 28.1887], porvoo: [60.3932, 25.665], pori: [61.4851, 21.7974],
+      hameenlinna: [60.996, 24.4643], kotka: [60.4664, 26.9458], savonlinna: [61.8686, 28.8799],
+      seinajoki: [62.7903, 22.8403], inari: [68.9055, 27.0288], levi: [67.8043, 24.8085],
+    };
+    const FINLANDE = { centre: [64.5, 26.0], zoom: 5 };
+    const cleVille = (v) => v.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+
+    const etat = { categories: [], categorie: "", ville: "", vue: "liste", conseils: [], enEdition: null };
     const $ = (id) => document.getElementById(id);
 
     async function api(chemin, options = {}) {
@@ -215,15 +283,36 @@
     const formatPrix = (p) =>
       p === null ? null : p === 0 ? "Gratuit" : p.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 
+    // ---------- Filtres et bascule de vue ----------
+
     function afficherPuces() {
       const puces = $("puces");
       puces.replaceChildren();
       for (const c of [{ id: "", label: "Tout" }, ...etat.categories]) {
-        const b = el("button", "puce", c.label);
+        const b = el("button", "puce");
         b.type = "button";
+        if (c.id) {
+          const point = el("span", "point");
+          point.style.background = COULEURS[c.id];
+          b.append(point);
+        }
+        b.append(c.label);
         b.setAttribute("aria-pressed", String(etat.categorie === c.id));
         b.onclick = () => { etat.categorie = c.id; afficherPuces(); chargerConseils(); };
         puces.append(b);
+      }
+    }
+
+    function changerVue(vue) {
+      etat.vue = vue;
+      $("vue-btn-liste").setAttribute("aria-pressed", String(vue === "liste"));
+      $("vue-btn-carte").setAttribute("aria-pressed", String(vue === "carte"));
+      $("vue-liste").style.display = vue === "liste" ? "" : "none";
+      $("vue-carte").style.display = vue === "carte" ? "block" : "none";
+      if (vue === "carte") {
+        initCarte();
+        carte.invalidateSize();
+        afficherCarte(true);
       }
     }
 
@@ -242,64 +331,193 @@
         d.value = v;
         datalist.append(d);
       }
-      // si la ville filtree n'existe plus, on revient a "toutes"
       if (!villes.includes(etat.ville)) etat.ville = "";
       select.value = etat.ville;
     }
 
     async function chargerConseils() {
-      const liste = $("liste");
       const params = new URLSearchParams();
       if (etat.categorie) params.set("categorie", etat.categorie);
       if (etat.ville) params.set("ville", etat.ville);
       try {
-        const conseils = await api("/conseils" + (params.size ? "?" + params : ""));
-        liste.replaceChildren();
-        if (!conseils.length) {
-          liste.append(el("div", "vide",
-            etat.categorie || etat.ville
-              ? "Aucun conseil pour ce filtre."
-              : "Aucun conseil pour l'instant : ajoutez le premier !"));
-          return;
-        }
-        const grille = el("div", "grille");
-        for (const c of conseils) grille.append(carte(c));
-        liste.append(grille);
+        etat.conseils = await api("/conseils" + (params.size ? "?" + params : ""));
+        afficherListe();
+        if (etat.vue === "carte") afficherCarte(true);
       } catch (err) {
-        liste.replaceChildren(el("div", "erreur", "Impossible de joindre le backend : " + err.message));
+        $("vue-liste").replaceChildren(el("div", "erreur", "Impossible de joindre le backend : " + err.message));
       }
     }
 
-    function carte(c) {
+    // ---------- Vue liste ----------
+
+    function afficherListe() {
+      const liste = $("vue-liste");
+      liste.replaceChildren();
+      if (!etat.conseils.length) {
+        liste.append(el("div", "vide",
+          etat.categorie || etat.ville
+            ? "Aucun conseil pour ce filtre."
+            : "Aucun conseil pour l'instant : ajoutez le premier !"));
+        return;
+      }
+      const grille = el("div", "grille");
+      for (const c of etat.conseils) grille.append(carteConseil(c));
+      liste.append(grille);
+    }
+
+    function carteConseil(c) {
       const art = el("article", "carte");
+      art.style.setProperty("--couleur", COULEURS[c.categorie]);
       art.append(el("span", "etiquette", libelle(c.categorie)));
       art.append(el("h2", "", c.titre));
-      const meta = el("div", "meta");
-      meta.append(el("span", "", "📍 " + c.ville));
-      const prix = formatPrix(c.prix);
-      if (prix) meta.append(el("span", "prix", prix));
-      art.append(meta);
+      art.append(meta(c));
       art.append(el("p", "contenu", c.contenu));
       if (c.auteur) art.append(el("span", "auteur", "— " + c.auteur));
 
       const actions = el("div", "actions");
+      if (position(c)) {
+        const voir = el("button", "lien", "Voir sur la carte");
+        voir.type = "button";
+        voir.onclick = () => voirSurCarte(c.id);
+        actions.append(voir);
+      }
       const modifier = el("button", "lien", "Modifier");
       modifier.type = "button";
       modifier.onclick = () => ouvrirFormulaire(c);
       const supprimer = el("button", "lien danger", "Supprimer");
       supprimer.type = "button";
-      supprimer.onclick = async () => {
-        if (!confirm(`Supprimer le conseil « ${c.titre} » ?`)) return;
-        try {
-          await api(`/conseils/${c.id}`, { method: "DELETE" });
-          await rafraichir();
-        } catch (err) {
-          alert("Suppression impossible : " + err.message);
-        }
-      };
+      supprimer.onclick = () => supprimerConseil(c);
       actions.append(modifier, supprimer);
       art.append(actions);
       return art;
+    }
+
+    function meta(c) {
+      const m = el("div", "meta");
+      m.append(el("span", "", "📍 " + c.ville));
+      const prix = formatPrix(c.prix);
+      if (prix) m.append(el("span", "prix", prix));
+      return m;
+    }
+
+    async function supprimerConseil(c) {
+      if (!confirm(`Supprimer le conseil « ${c.titre} » ?`)) return;
+      try {
+        await api(`/conseils/${c.id}`, { method: "DELETE" });
+        await rafraichir();
+      } catch (err) {
+        alert("Suppression impossible : " + err.message);
+      }
+    }
+
+    // ---------- Vue carte (Leaflet + OpenStreetMap) ----------
+
+    let carte = null;
+    let calque = null;
+    const marqueurs = new Map();
+
+    function fondDeCarte() {
+      return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 18,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      });
+    }
+
+    function initCarte() {
+      if (carte) return;
+      carte = L.map("carte").setView(FINLANDE.centre, FINLANDE.zoom);
+      fondDeCarte().addTo(carte);
+      calque = L.layerGroup().addTo(carte);
+    }
+
+    // Position d'un conseil : coordonnees precises, sinon centre de la ville (si connue)
+    function position(c) {
+      if (c.latitude !== null && c.longitude !== null) return { latlng: [c.latitude, c.longitude], approx: false };
+      const centre = VILLES[cleVille(c.ville)];
+      if (!centre) return null;
+      // leger decalage pour que plusieurs conseils de la meme ville ne se superposent pas
+      const angle = (c.id * 137.5) * Math.PI / 180;
+      const r = 0.004 * Math.sqrt(c.id % 25 + 1);
+      return { latlng: [centre[0] + r * Math.sin(angle), centre[1] + 2 * r * Math.cos(angle)], approx: true };
+    }
+
+    function popup(c, approx) {
+      const d = el("div", "popup");
+      const etiquette = el("span", "etiquette", libelle(c.categorie));
+      etiquette.style.color = COULEURS[c.categorie];
+      d.append(etiquette, el("h3", "", c.titre), meta(c));
+      const texte = c.contenu.length > 220 ? c.contenu.slice(0, 220) + "…" : c.contenu;
+      d.append(el("p", "", texte));
+      if (approx) d.append(el("p", "approx", "Position approximative : centre de la ville."));
+      return d;
+    }
+
+    function afficherCarte(recadrer) {
+      if (!carte) return;
+      calque.clearLayers();
+      marqueurs.clear();
+      let sansPosition = 0;
+      const points = [];
+      for (const c of etat.conseils) {
+        const pos = position(c);
+        if (!pos) { sansPosition++; continue; }
+        const m = L.circleMarker(pos.latlng, {
+          radius: 9,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: COULEURS[c.categorie],
+          fillOpacity: pos.approx ? 0.55 : 0.95,
+          dashArray: pos.approx ? "3 3" : null,
+        }).bindPopup(popup(c, pos.approx));
+        m.addTo(calque);
+        marqueurs.set(c.id, m);
+        points.push(pos.latlng);
+      }
+      if (recadrer) {
+        if (points.length) carte.fitBounds(points, { padding: [40, 40], maxZoom: 12 });
+        else carte.setView(FINLANDE.centre, FINLANDE.zoom);
+      }
+      $("note-carte").textContent =
+        `${points.length} conseil(s) sur la carte` +
+        (sansPosition ? ` · ${sansPosition} sans position (ville inconnue de la carte)` : "") +
+        " · point plein = position précise, point pâle = centre de la ville.";
+    }
+
+    function voirSurCarte(id) {
+      changerVue("carte");
+      const m = marqueurs.get(id);
+      if (m) {
+        carte.setView(m.getLatLng(), Math.max(carte.getZoom(), 13));
+        m.openPopup();
+      }
+    }
+
+    // ---------- Formulaire (creation / modification) ----------
+
+    let carteForm = null;
+    let pointForm = null;
+    let positionForm = null; // [lat, lng] ou null
+
+    function initCarteForm() {
+      if (carteForm) return;
+      carteForm = L.map("carte-form").setView(FINLANDE.centre, 4);
+      fondDeCarte().addTo(carteForm);
+      carteForm.on("click", (e) => definirPosition([e.latlng.lat, e.latlng.lng]));
+    }
+
+    function definirPosition(latlng) {
+      positionForm = latlng ? [Number(latlng[0].toFixed(5)), Number(latlng[1].toFixed(5))] : null;
+      if (pointForm) { pointForm.remove(); pointForm = null; }
+      if (positionForm) {
+        pointForm = L.circleMarker(positionForm, {
+          radius: 9, color: "#ffffff", weight: 2,
+          fillColor: COULEURS[$("champ-categorie").value] || "#1b3358", fillOpacity: 0.95,
+        }).addTo(carteForm);
+        $("position-texte").textContent = `Position : ${positionForm[0]}, ${positionForm[1]}`;
+      } else {
+        $("position-texte").textContent = "Aucune position : le conseil sera placé au centre de sa ville si elle est connue.";
+      }
+      $("retirer-position").hidden = !positionForm;
     }
 
     function ouvrirFormulaire(conseil = null) {
@@ -319,8 +537,24 @@
         f.categorie.value = etat.categorie;
       }
       $("fenetre").showModal();
+      initCarteForm();
+      carteForm.invalidateSize();
+      const precise = conseil && conseil.latitude !== null ? [conseil.latitude, conseil.longitude] : null;
+      definirPosition(precise);
+      const centreVille = conseil ? VILLES[cleVille(conseil.ville)] : null;
+      if (precise) carteForm.setView(precise, 13);
+      else if (centreVille) carteForm.setView(centreVille, 11);
+      else carteForm.setView(FINLANDE.centre, 4);
       f.titre.focus();
     }
+
+    // Quand on tape une ville connue, la mini-carte s'y deplace (si aucun point n'est place)
+    $("formulaire").ville.addEventListener("change", (e) => {
+      const centre = VILLES[cleVille(e.target.value)];
+      if (centre && !positionForm && carteForm) carteForm.setView(centre, 11);
+    });
+    $("champ-categorie").addEventListener("change", () => definirPosition(positionForm));
+    $("retirer-position").onclick = () => definirPosition(null);
 
     $("formulaire").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -332,6 +566,8 @@
         prix: f.prix.value === "" ? null : f.prix.value,
         contenu: f.contenu.value,
         auteur: f.auteur.value,
+        latitude: positionForm ? positionForm[0] : null,
+        longitude: positionForm ? positionForm[1] : null,
       };
       try {
         if (etat.enEdition) {
@@ -349,6 +585,8 @@
     $("annuler").onclick = () => $("fenetre").close();
     $("ajouter").onclick = () => ouvrirFormulaire();
     $("filtre-ville").onchange = (e) => { etat.ville = e.target.value; chargerConseils(); };
+    $("vue-btn-liste").onclick = () => changerVue("liste");
+    $("vue-btn-carte").onclick = () => changerVue("carte");
 
     async function rafraichir() {
       await chargerVilles();
@@ -367,7 +605,7 @@
         afficherPuces();
         await rafraichir();
       } catch (err) {
-        $("liste").replaceChildren(el("div", "erreur", "Impossible de joindre le backend : " + err.message));
+        $("vue-liste").replaceChildren(el("div", "erreur", "Impossible de joindre le backend : " + err.message));
       }
     })();
   </script>
