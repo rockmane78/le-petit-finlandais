@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Le Petit Finlandais - Rapport de projet</title>
+  <!-- Modele d'impression de RAPPORT.md, utilise par scripts/rapport-pdf.ps1 -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@15/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <style>
+    @page {
+      size: A4;
+      margin: 16mm 17mm 18mm;
+      @bottom-center {
+        content: "Le Petit Finlandais · " counter(page) " / " counter(pages);
+        font: 8pt "Segoe UI", sans-serif;
+        color: #5b6b80;
+      }
+    }
+    :root {
+      --nuit: #0b1f3a;
+      --nuit-doux: #1b3358;
+      --aurore: #2bb673;
+      --texte: #1b2a41;
+      --gris: #5b6b80;
+      --bord: #e3e8ef;
+      --neige: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      font-size: 10pt;
+      line-height: 1.5;
+      color: var(--texte);
+    }
+
+    /* Bandeau de titre */
+    h1 {
+      margin: 0 0 0.6rem;
+      padding: 1.1rem 1.3rem 1rem;
+      background: var(--nuit);
+      color: #fff;
+      font-size: 21pt;
+      font-weight: 600;
+      border-bottom: 4px solid var(--aurore);
+      border-radius: 6px 6px 0 0;
+    }
+    h1 + p { color: var(--gris); margin: 0 0 0.4rem; }
+    hr { border: none; border-top: 1px solid var(--bord); margin: 1.1rem 0; }
+
+    h2 {
+      font-size: 13.5pt;
+      color: var(--nuit);
+      margin: 0.4rem 0 0.5rem;
+      padding-left: 0.6rem;
+      border-left: 4px solid var(--aurore);
+      break-after: avoid;
+    }
+    h3 { font-size: 11pt; color: var(--nuit-doux); break-after: avoid; }
+    p { margin: 0.45rem 0; }
+    ul { margin: 0.4rem 0; padding-left: 1.3rem; }
+    li { margin: 0.2rem 0; }
+    a { color: var(--nuit-doux); }
+    strong { color: var(--nuit); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0.6rem 0;
+      font-size: 9pt;
+      break-inside: avoid;
+    }
+    th { background: var(--neige); color: var(--nuit); text-align: left; }
+    th, td { border: 1px solid var(--bord); padding: 0.3rem 0.5rem; vertical-align: top; }
+
+    code {
+      font-family: Consolas, "Cascadia Mono", monospace;
+      font-size: 8.6pt;
+      background: var(--neige);
+      padding: 0.05rem 0.25rem;
+      border-radius: 3px;
+    }
+    pre {
+      background: var(--neige);
+      border: 1px solid var(--bord);
+      border-left: 3px solid var(--nuit-doux);
+      border-radius: 4px;
+      padding: 0.5rem 0.7rem;
+      margin: 0.5rem 0;
+      font-size: 8.3pt;
+      line-height: 1.35;
+      white-space: pre-wrap;
+      break-inside: avoid;
+    }
+    pre code { background: none; padding: 0; font-size: inherit; }
+
+    /* Schemas */
+    .schema {
+      margin: 0.7rem 0;
+      text-align: center;
+      break-inside: avoid;
+    }
+    .schema svg { max-width: 100% !important; height: auto; max-height: 78mm; }
+
+    /* Captures d'ecran */
+    img { display: block; max-width: 100%; max-height: 80mm; margin: 0.5rem auto; border: 1px solid var(--bord); border-radius: 4px; }
+    p:has(> img) { break-inside: avoid; }
+  </style>
+</head>
+<body>
+  <main id="rapport"></main>
+
+  <script type="text/markdown" id="source">%%RAPPORT_MD%%</script>
+  <script>
+    (async () => {
+      const md = document.getElementById("source").textContent;
+      const cible = document.getElementById("rapport");
+      cible.innerHTML = marked.parse(md);
+
+      // Une capture absente ne doit pas laisser d'image cassee dans le PDF
+      for (const img of cible.querySelectorAll("img")) {
+        const retirer = () => img.remove();
+        if (img.complete && img.naturalWidth === 0) retirer();
+        else img.addEventListener("error", retirer);
+      }
+
+      // Blocs ```mermaid -> schemas dessines
+      for (const code of cible.querySelectorAll("pre > code.language-mermaid")) {
+        const div = document.createElement("div");
+        div.className = "mermaid schema";
+        div.textContent = code.textContent;
+        code.parentElement.replaceWith(div);
+      }
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: "base",
+        fontFamily: "Segoe UI, sans-serif",
+        themeVariables: {
+          primaryColor: "#e8eef7",
+          primaryBorderColor: "#1b3358",
+          primaryTextColor: "#0b1f3a",
+          lineColor: "#5b6b80",
+          secondaryColor: "#e6f6ee",
+          tertiaryColor: "#f6f8fa",
+          fontSize: "13px",
+        },
+        flowchart: { htmlLabels: true, useMaxWidth: true },
+        sequence: { useMaxWidth: true },
+      });
+      await mermaid.run({ querySelector: ".mermaid" });
+      document.body.dataset.pret = "1";
+    })();
+  </script>
+</body>
+</html>

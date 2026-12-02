@@ -1,2 +1,4 @@
 # Rapport genere par scripts/smoke-test.sh
 rapports/
+# Page temporaire de scripts/rapport-pdf.ps1
+.rapport-impression.html

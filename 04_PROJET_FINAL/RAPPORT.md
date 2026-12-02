@@ -1,7 +1,7 @@
 # Le Petit Finlandais - Rapport de projet
 
-**Module :** Virtualisation & Conteneurisation, ESIEA Paris, 2026
-**Binôme :** _à compléter_
+**Module :** Virtualisation & Conteneurisation, ESIEA Paris, 2026\
+**Binôme :** _à compléter_\
 **Dépôt :** https://github.com/rockmane78/le-petit-finlandais
 
 ---
@@ -32,21 +32,18 @@ L'application est découpée en **trois morceaux indépendants**, chacun dans so
 
 ```mermaid
 flowchart LR
-    Nav["🧑‍🎓 Navigateur<br/>192.168.56.11:8081"]
+    Nav["Navigateur<br/>de l'étudiant"]
 
     subgraph K8S["Cluster Kubernetes (Minikube) · namespace petit-finlandais"]
-        direction LR
         F["Frontend<br/>Nginx · 2 pods"]
         B["Backend<br/>Node.js · 1 pod"]
-        D[("Base<br/>PostgreSQL · 1 pod")]
-        V[/"Volume persistant 1 Gi"/]
+        D[("Base PostgreSQL<br/>1 pod + volume 1 Gi")]
         S{{"Secret<br/>identifiants"}}
     end
 
-    Nav -- "page web + /api/" --> F
-    F -- "/api/ → backend-service:3000" --> B
-    B -- "database-service:5432" --> D
-    D --- V
+    Nav -- "port 8081" --> F
+    F -- "/api/" --> B
+    B -- "SQL" --> D
     S -.-> B
     S -.-> D
 ```
@@ -118,14 +115,14 @@ sequenceDiagram
 | **readinessProbe** | Kubernetes n'envoie du trafic au backend que lorsque `/health` répond, donc quand la base est joignable. |
 
 ```mermaid
-flowchart TB
-    DEP["Deployment backend<br/>« je veux N pods »"] --> RS["ReplicaSet<br/>crée / supprime des pods"]
+flowchart LR
+    DEP["Deployment backend<br/>« je veux N pods »"] --> RS["ReplicaSet<br/>crée / supprime<br/>des pods"]
     RS --> P1["Pod backend 1"]
     RS --> P2["Pod backend 2"]
     RS --> P3["Pod backend 3"]
-    SVC["Service backend-service"] -. "répartit les requêtes<br/>entre les pods prêts" .-> P1
-    SVC -.-> P2
-    SVC -.-> P3
+    P1 -.- SVC["Service backend-service<br/>répartit les requêtes<br/>entre les pods prêts"]
+    P2 -.- SVC
+    P3 -.- SVC
 ```
 
 ---
