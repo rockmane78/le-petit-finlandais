@@ -1,7 +1,7 @@
 # Le Petit Finlandais - Rapport de projet
 
 **Module :** Virtualisation & Conteneurisation, ESIEA Paris, 2026\
-**Binôme :** _à compléter_\
+**Binôme :** Athénaïs Bruniaux et Romane Hardouin, classe 403\
 **Dépôt :** https://github.com/rockmane78/le-petit-finlandais
 
 ---
