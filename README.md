@@ -1,8 +1,6 @@
-# Projet final ESIEA - Microservices sur Kubernetes (Minikube)
+# Le Petit Finlandais
 
-Projet final du module **Virtualisation & Conteneurisation** (ESIEA Paris, 2026), réalisé en binôme.
-
-> Thème de l'application : à définir.
+Projet final du module **Virtualisation & Conteneurisation** (ESIEA Paris, 2026), réalisé en binôme : une application microservices sur Kubernetes (Minikube), sur le thème de la Finlande, en souvenir de nos 4 mois d'échange universitaire là-bas.
 
 Application à trois composants déployée sur Minikube : un frontend Nginx, un backend Node.js et une base PostgreSQL avec volume persistant.
 
