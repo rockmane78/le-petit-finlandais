@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Microservices sur Kubernetes</title>
+  <style>
+    body { font-family: sans-serif; text-align: center; margin-top: 10%; }
+    #result { font-size: 1.2em; color: #2c3e50; }
+  </style>
+</head>
+<body>
+  <h1>Microservices sur Kubernetes</h1>
+  <p id="result">Chargement...</p>
+  <script>
+    // URL relative : Nginx (frontend/nginx.conf) relaie /api/ vers le Service backend.
+    // Aucune IP ni port en dur : fonctionne via NodePort, port-forward ou Ingress.
+    const BACKEND_URL = "/api/";
+
+    fetch(BACKEND_URL)
+      .then(r => r.json())
+      .then(data => {
+        document.getElementById("result").textContent =
+          `${data.message} (pod: ${data.pod}) - visites enregistrees en base : ${data.visits}`;
+      })
+      .catch(err => {
+        document.getElementById("result").textContent = "Erreur: impossible de joindre le backend (" + err + ")";
+      });
+  </script>
+</body>
+</html>

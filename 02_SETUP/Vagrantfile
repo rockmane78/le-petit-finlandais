@@ -1,0 +1,135 @@
+# =============================================================================
+# ESIEA - Virtualisation & Conteneurisation
+# Vagrantfile pour environnement de developpement Rocky Linux 9
+# =============================================================================
+#
+# Description:
+#   Ce Vagrantfile configure un environnement de developpement complet pour
+#   les travaux pratiques de conteneurisation avec Docker sur Rocky Linux 9.
+#
+# Utilisation:
+#   vagrant up      # Demarrer la VM
+#   vagrant ssh     # Se connecter a la VM
+#   vagrant halt    # Arreter la VM
+#   vagrant destroy # Supprimer completement la VM
+#
+# Configuration ZSH (optionnelle):
+#   Windows: $env:ENABLE_ZSH="true"; vagrant up
+#   Linux:   export ENABLE_ZSH="true" && vagrant up
+
+# =============================================================================
+
+# Variables d'environnement
+enable_zsh = ENV['ENABLE_ZSH'] || "false"
+
+Vagrant.configure("2") do |config|
+  
+  # ==========================================================================
+  # CONFIGURATION GLOBALE
+  # ==========================================================================
+  
+  # Systeme d'exploitation de base
+  config.vm.box = "generic/rocky9"
+  config.vm.box_check_update = true
+  
+  # Plugin VirtualBox Guest Additions (ameliore les performances)
+  if Vagrant.has_plugin?("vagrant-vbguest")
+    config.vbguest.auto_update = true
+    config.vbguest.no_install = false
+    config.vbguest.auto_update = false # Désactiver l'auto-update des Guest Additions
+    # --nox11 : pas de serveur graphique sur ce serveur, evite l'erreur benigne
+    # "Could not find the X.Org or XFree86 Window System" en fin d'installation
+    config.vbguest.installer_arguments = ["--nox11"]
+  end
+  
+  # ==========================================================================
+  # DEFINITION DE LA MACHINE VIRTUELLE
+  # ==========================================================================
+  
+  config.vm.define "vmihost" do |node|
+    
+    # ========================================================================
+    # CONFIGURATION RESEAU
+    # ========================================================================
+    
+    # Nom d'hote de la machine
+    node.vm.hostname = "vmihost"
+    
+    # Reseau prive Host-Only pour acces depuis l'hote
+    
+    node.vm.network "private_network", ip: "192.168.56.11"
+    #node.vm.network "forwarded_port", guest: 3000, host: 3000  # Frontend
+    
+    # ========================================================================
+    # CONFIGURATION VIRTUALBOX
+    # ========================================================================
+    
+    node.vm.provider "virtualbox" do |vb|
+      # Nom de la VM dans VirtualBox
+      vb.name = "ESIEA-Rocky9-Docker-Lab"
+      
+      # Allocation des ressources (dimensionne pour lab Docker + Minikube)
+      vb.memory = 8192  # 8 GB RAM
+      vb.cpus = 4       # 4 vCPU
+      
+      # Interface graphique (decommenter si necessaire)
+      # vb.gui = true
+      
+      # Optimisations VirtualBox
+      vb.customize ["modifyvm", :id, "--natdnshostresolver1", "on"]
+      vb.customize ["modifyvm", :id, "--natdnsproxy1", "on"]
+      vb.customize ["modifyvm", :id, "--clipboard", "bidirectional"]
+      vb.customize ["modifyvm", :id, "--draganddrop", "bidirectional"]
+    end
+    
+    # ========================================================================
+    # DOSSIERS PARTAGES
+    # ========================================================================
+    
+    # Le depot ESIEA_Virtu_Container (dossier parent de 02_SETUP) est
+    # synchronise vers /vagrant dans la VM :
+    #   ESIEA_Virtu_Container/02_SETUP  ->  /vagrant/02_SETUP
+    #   ESIEA_Virtu_Container/03_TP   ->  /vagrant/03_TP
+    #
+    # Synchronisation rsync a sens unique (hote -> VM) :
+    #   vagrant rsync       # synchronisation ponctuelle
+    #   vagrant rsync-auto  # surveillance continue des modifications
+    # Les fichiers crees dans /vagrant depuis la VM sont ecrases au prochain rsync.
+
+    # ".." est relatif au dossier de ce Vagrantfile : ESIEA_Virtu_Container
+    # (aucun chemin local en dur). Apres modification de cette ligne, faire
+    # "vagrant reload" : "vagrant rsync" seul reutilise le chemin memorise
+    # au dernier demarrage de la VM.
+    node.vm.synced_folder "..", "/vagrant",
+      type: "rsync",
+      rsync__auto: true,
+      rsync__exclude: [".git/", ".vagrant/"]
+
+    # ========================================================================
+    # PROVISIONING AUTOMATIQUE
+    # ========================================================================
+    
+    # Installation automatique de Docker et outils de developpement
+    node.vm.provision :shell do |shell|
+      shell.path = "postinstall.sh"
+      shell.env = { 
+        'ENABLE_ZSH' => enable_zsh,
+        'DEBIAN_FRONTEND' => 'noninteractive'
+      }
+      shell.privileged = true  # Execution en tant que root
+      
+      # Messages de provisioning
+      shell.name = "Installation Docker et outils de developpement"
+    end
+    
+    # Message de bienvenue apres provisioning
+    node.vm.provision :shell, 
+      inline: <<-SCRIPT
+        echo "=============================================="
+        echo "Environnement ESIEA Docker pret"
+        echo "=============================================="
+      SCRIPT
+  
+  end
+
+end
