@@ -100,7 +100,7 @@ kubectl get nodes
 cd /vagrant/04_PROJET_FINAL
 eval "$(minikube docker-env --profile=minikube)"
 docker build -t petit-finlandais-backend:1.1 ./backend
-docker build -t petit-finlandais-frontend:1.1 ./frontend
+docker build -t petit-finlandais-frontend:1.2 ./frontend
 docker images | grep petit-finlandais
 ```
 
@@ -176,7 +176,7 @@ Le script vérifie les trois composants, puis le CRUD complet sur un conseil de 
 kubectl port-forward --address 0.0.0.0 -n petit-finlandais svc/frontend-service 8081:80
 ```
 
-💻 Ouvrir **http://192.168.56.11:8081** dans le navigateur Windows. Le port 8081 est ouvert dans le pare-feu de la VM par `postinstall.sh` (`sudo firewall-cmd --list-ports`).
+💻 Ouvrir **http://192.168.56.11:8081** dans le navigateur Windows. Le port 8081 est ouvert dans le pare-feu de la VM par `postinstall.sh` (`sudo firewall-cmd --list-ports`). La vue carte s'ouvre directement avec **http://192.168.56.11:8081/#carte**.
 
 > Le port-forward est attaché à **un pod** frontend : il s'arrête (`lost connection to pod`) quand ce pod est remplacé (nouvelle image, redémarrage de la VM…). Il suffit de relancer la commande.
 

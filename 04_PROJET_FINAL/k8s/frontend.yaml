@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: petit-finlandais-frontend:1.1
+          image: petit-finlandais-frontend:1.2
           imagePullPolicy: Never
           ports:
             - containerPort: 80

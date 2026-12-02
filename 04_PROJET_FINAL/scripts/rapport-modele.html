@@ -105,7 +105,10 @@
 
     /* Captures d'ecran */
     img { display: block; max-width: 100%; max-height: 80mm; margin: 0.5rem auto; border: 1px solid var(--bord); border-radius: 4px; }
-    p:has(> img) { break-inside: avoid; }
+    .captures { display: flex; gap: 4mm; margin: 0.6rem 0; break-inside: avoid; }
+    .captures figure { flex: 1; margin: 0; }
+    .captures img { width: 100%; max-height: none; margin: 0; }
+    .captures figcaption { text-align: center; font-size: 8.5pt; color: var(--gris); margin-top: 0.25rem; }
   </style>
 </head>
 <body>
@@ -123,6 +126,23 @@
         const retirer = () => img.remove();
         if (img.complete && img.naturalWidth === 0) retirer();
         else img.addEventListener("error", retirer);
+      }
+
+      // Paragraphe fait uniquement d'images -> captures cote a cote, legendees par leur texte alternatif
+      for (const p of cible.querySelectorAll("p")) {
+        const imgs = [...p.querySelectorAll("img")];
+        if (!imgs.length || p.textContent.trim() !== "") continue;
+        const rangee = document.createElement("div");
+        rangee.className = "captures";
+        for (const img of imgs) {
+          const fig = document.createElement("figure");
+          const legende = document.createElement("figcaption");
+          legende.textContent = img.alt;
+          fig.append(img, legende);
+          rangee.append(fig);
+          img.addEventListener("error", () => fig.remove());
+        }
+        p.replaceWith(rangee);
       }
 
       // Blocs ```mermaid -> schemas dessines

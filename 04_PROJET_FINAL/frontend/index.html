@@ -585,8 +585,8 @@
     $("annuler").onclick = () => $("fenetre").close();
     $("ajouter").onclick = () => ouvrirFormulaire();
     $("filtre-ville").onchange = (e) => { etat.ville = e.target.value; chargerConseils(); };
-    $("vue-btn-liste").onclick = () => changerVue("liste");
-    $("vue-btn-carte").onclick = () => changerVue("carte");
+    $("vue-btn-liste").onclick = () => { history.replaceState(null, "", "#liste"); changerVue("liste"); };
+    $("vue-btn-carte").onclick = () => { history.replaceState(null, "", "#carte"); changerVue("carte"); };
 
     async function rafraichir() {
       await chargerVilles();
@@ -604,6 +604,8 @@
         }
         afficherPuces();
         await rafraichir();
+        // Lien direct vers la vue carte : http://…:8081/#carte
+        if (location.hash === "#carte") changerVue("carte");
       } catch (err) {
         $("vue-liste").replaceChildren(el("div", "erreur", "Impossible de joindre le backend : " + err.message));
       }
