@@ -16,8 +16,8 @@ Application à trois composants déployée sur Minikube : un frontend Nginx, un 
 Prérequis sous Windows : VirtualBox, Vagrant et Git.
 
 ```powershell
-git clone https://github.com/rockmane78/esiea-k8s-projet-final.git
-cd esiea-k8s-projet-final\02_SETUP
+git clone https://github.com/rockmane78/le-petit-finlandais.git
+cd le-petit-finlandais\02_SETUP
 vagrant up
 vagrant ssh
 ```
